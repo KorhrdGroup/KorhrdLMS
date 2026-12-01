@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { ArrowUpToLine, Eye, Trash2 } from "lucide-react";
 
 import {
@@ -33,6 +33,8 @@ type CertificateListTableProps = {
   onToggleNoPhoto?: (item: CertificateListItem, noPhoto: boolean) => void;
   /** 결제대기 건 끌어올리기 — 신청일을 오늘로 바꿔 맨 위로 올립니다 */
   onBumpClick?: (item: CertificateListItem) => void;
+  /** 메모 저장 — 칸을 눌러 고치고 Enter·바깥 클릭이면 저장, Esc 면 취소 */
+  onSaveMemo?: (item: CertificateListItem, memo: string) => Promise<boolean>;
 };
 
 const th: CSSProperties = {
@@ -134,6 +136,7 @@ export function CertificateListTable({
   onToggleShipped,
   onToggleNoPhoto,
   onBumpClick,
+  onSaveMemo,
 }: CertificateListTableProps) {
   if (result.data.length === 0) {
     return (
@@ -161,6 +164,7 @@ export function CertificateListTable({
             <th style={{ ...th, textAlign: "center", width: 130 }}>결제상태</th>
             <th style={{ ...th, textAlign: "center", width: 110 }}>배송</th>
             <th style={{ ...th, textAlign: "center", width: 112 }}>{paymentFilter === "unpaid" ? "신청일" : "결제일"}</th>
+            <th style={{ ...th, width: 180 }}>메모</th>
             <th style={{ ...th, textAlign: "center", width: 88 }}>신청내역</th>
             <th style={{ ...th, textAlign: "center", width: 88 }}>삭제</th>
           </tr>
@@ -288,6 +292,9 @@ export function CertificateListTable({
                   )}
                 </td>
                 <td style={{ ...td, textAlign: "center", color: M.mute }}>{paymentFilter === "unpaid" ? formatDate(item.appliedAt) : formatDate(item.paidAt ? toKstDate(item.paidAt) : null)}</td>
+                <td style={{ ...td, width: 180 }}>
+                  <MemoCell item={item} onSave={onSaveMemo} />
+                </td>
                 <td style={{ ...td, textAlign: "center" }}>
                   <button
                     type="button"
@@ -314,5 +321,121 @@ export function CertificateListTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** 메모 칸(admin_memo) — 누르면 바로 고치는 입력칸으로 바뀝니다. 길면 두 줄까지 보이고 마우스를 올리면 전체가 보입니다.
+ *  학생 배송 메모·자동발급 표식이 든 memo 칸과는 별개입니다. */
+function MemoCell({
+  item,
+  onSave,
+}: {
+  item: CertificateListItem;
+  onSave?: (item: CertificateListItem, memo: string) => Promise<boolean>;
+}) {
+  const current = item.adminMemo ?? "";
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(current);
+  const [saving, setSaving] = useState(false);
+  // 방금 저장한 값 — 목록 새로고침이 끝날 때까지 옛 메모가 잠깐 보이지 않게
+  // base = 저장할 때의 서버 값. 새로고침으로 서버 값이 바뀌면(내 저장이든 남의 수정이든) 서버 값을 그대로 씁니다
+  const [optimistic, setOptimistic] = useState<{ value: string; base: string } | null>(null);
+  // Enter 저장 뒤 따라오는 blur, Esc 취소 뒤 blur 가 한 번 더 저장하지 않도록
+  const busyRef = useRef(false);
+  const cancelledRef = useRef(false);
+
+  const shown = optimistic && optimistic.base === current ? optimistic.value : current;
+
+  async function commit() {
+    if (busyRef.current || cancelledRef.current) return;
+    const next = draft.trim();
+    if (next === shown.trim()) {
+      setEditing(false);
+      return;
+    }
+    busyRef.current = true;
+    setSaving(true);
+    try {
+      const ok = (await onSave?.(item, next)) ?? false;
+      // 실패하면 편집칸을 열어 둔 채로 — 쓴 글이 사라지지 않게
+      if (ok) {
+        setOptimistic({ value: next, base: current });
+        setEditing(false);
+      }
+    } finally {
+      busyRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <textarea
+        autoFocus
+        value={draft}
+        readOnly={saving}
+        maxLength={1000}
+        rows={3}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(event) => {
+          // Enter 저장, Shift+Enter 줄바꿈, Esc 취소 (한글 조합 중 Enter 는 무시 — Safari 는 keyCode 229)
+          const composing = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+          if (event.key === "Enter" && !event.shiftKey && !composing) {
+            event.preventDefault();
+            void commit();
+          } else if (event.key === "Escape") {
+            cancelledRef.current = true;
+            setDraft(current);
+            setEditing(false);
+          }
+        }}
+        style={{
+          width: "100%",
+          minWidth: 160,
+          padding: "6px 8px",
+          fontSize: 12,
+          lineHeight: 1.5,
+          border: `1px solid ${M.accent}`,
+          borderRadius: 7,
+          resize: "vertical",
+          fontFamily: "inherit",
+        }}
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      title={shown ? `${shown}\n\n(눌러서 고치기)` : "눌러서 메모 쓰기"}
+      onClick={() => {
+        cancelledRef.current = false;
+        setDraft(shown);
+        setEditing(true);
+      }}
+      style={{
+        display: "-webkit-box",
+        WebkitLineClamp: 2,
+        WebkitBoxOrient: "vertical",
+        overflow: "hidden",
+        width: "100%",
+        minWidth: 160,
+        minHeight: 30,
+        padding: "5px 8px",
+        textAlign: "left",
+        fontSize: 12,
+        lineHeight: 1.5,
+        color: shown ? M.body : M.mute,
+        background: "transparent",
+        border: `1px dashed ${M.border}`,
+        borderRadius: 7,
+        cursor: "text",
+        whiteSpace: "pre-wrap",
+        wordBreak: "break-all",
+      }}
+    >
+      {shown || "메모"}
+    </button>
   );
 }

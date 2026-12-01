@@ -24,7 +24,8 @@ export function validateCertificateUpdateInput(
     input.deliveryStatus === undefined &&
     input.paymentStatus === undefined &&
     input.photoUrl === undefined &&
-    input.issueWithoutPhoto === undefined
+    input.issueWithoutPhoto === undefined &&
+    input.adminMemo === undefined
   ) {
     return { success: false, message: "변경할 항목이 없습니다." };
   }
@@ -56,6 +57,10 @@ export function validateCertificateUpdateInput(
         field: "deliveryStatus",
       };
     }
+  }
+
+  if (input.adminMemo !== undefined && input.adminMemo.length > 1000) {
+    return { success: false, message: "메모는 1,000자까지 쓸 수 있습니다.", field: "adminMemo" };
   }
 
   if (input.paymentStatus !== undefined) {
@@ -135,6 +140,10 @@ export async function updateCertificateApplication(
 
   if (input.issueWithoutPhoto !== undefined) {
     payload.issue_without_photo = input.issueWithoutPhoto;
+  }
+
+  if (input.adminMemo !== undefined) {
+    payload.admin_memo = emptyToNull(input.adminMemo);
   }
 
   const { data, error } = await supabase
