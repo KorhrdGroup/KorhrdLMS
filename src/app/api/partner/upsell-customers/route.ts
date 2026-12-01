@@ -17,6 +17,9 @@ import { createClient } from "@/lib/supabase/server";
  *
  * 신청 구분: 오피스 자동 발급이 만든 신청(메모 「학점연계 자동발급」 · 회원 가입 경로 「학점연계 자동발급」)은 학점연계,
  * 나머지는 후납(선후납) — 과정별 통계(course-stats.service)와 같은 기준입니다.
+ *
+ * 유입경로(2026-12-01 민간자격증 광고 추적): 회원 가입 때 남긴 members.referral_source(?utm_source=…&material_id=소재번호 · ?from=)를
+ * 회원 · 신청 모두에 referralSource 로 싣고, 신청에는 결제 시각(paidAt)도 싣는다 — 오피스 실험실이 소재별 가입 · 결제를 센다.
  */
 export const dynamic = "force-dynamic";
 
@@ -72,9 +75,16 @@ type ApplicationRow = {
   payment_status: string;
   delivery_status: string;
   memo: string | null;
+  paid_at: string | null;
   updated_at: string;
   deleted_at: string | null;
-  member: { join_path: string | null; marketing_agreed: boolean | null; phone: string | null; tel: string | null } | null;
+  member: {
+    join_path: string | null;
+    marketing_agreed: boolean | null;
+    phone: string | null;
+    tel: string | null;
+    referral_source: string | null;
+  } | null;
 };
 
 type MemberRow = {
@@ -90,6 +100,7 @@ type MemberRow = {
   status: string;
   join_path: string | null;
   marketing_agreed: boolean | null;
+  referral_source: string | null;
   updated_at: string;
   deleted_at: string | null;
 };
@@ -115,7 +126,7 @@ export async function GET(request: Request) {
       supabase
         .from("certificate_applications")
         .select(
-          "id, applied_at, certificate_name, member_login_id, applicant_name, birth_date, phone, address, address_detail, actual_payment_amount, payment_method, payment_status, delivery_status, memo, updated_at, deleted_at, member:members ( join_path, marketing_agreed, phone, tel )",
+          "id, applied_at, certificate_name, member_login_id, applicant_name, birth_date, phone, address, address_detail, actual_payment_amount, payment_method, payment_status, delivery_status, memo, paid_at, updated_at, deleted_at, member:members ( join_path, marketing_agreed, phone, tel, referral_source )",
         )
         .gte("updated_at", since)
         .order("updated_at", { ascending: true })
@@ -125,7 +136,9 @@ export async function GET(request: Request) {
     const members = await upTo<MemberRow>((from, to) =>
       supabase
         .from("members")
-        .select("id, login_id, name, phone, tel, address, address_detail, birth_date, joined_at, status, join_path, marketing_agreed, updated_at, deleted_at")
+        .select(
+          "id, login_id, name, phone, tel, address, address_detail, birth_date, joined_at, status, join_path, marketing_agreed, referral_source, updated_at, deleted_at",
+        )
         .gte("updated_at", since)
         .order("updated_at", { ascending: true })
         .order("id", { ascending: true })
@@ -161,6 +174,8 @@ export async function GET(request: Request) {
         paymentMethod: a.payment_method,
         paymentStatus: a.payment_status,
         deliveryStatus: a.delivery_status,
+        paidAt: a.paid_at,
+        referralSource: a.member?.referral_source?.trim() || null,
         marketingAgreed: a.member?.marketing_agreed === true,
       })),
       members: members.map((m) => ({
@@ -174,6 +189,7 @@ export async function GET(request: Request) {
         joinedAt: m.joined_at,
         status: m.status,
         joinPath: m.join_path,
+        referralSource: m.referral_source?.trim() || null,
         marketingAgreed: m.marketing_agreed === true,
       })),
     });
