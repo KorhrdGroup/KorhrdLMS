@@ -44,6 +44,7 @@ type CertificateListRow = {
   delivery_status: CertificateDeliveryStatus;
   applied_at: string;
   paid_at: string | null;
+  admin_memo: string | null;
   created_at: string;
   pinned_at: string | null;
   /** 회원 조인 — 옛 시스템 이관분처럼 회원이 연결되지 않은 신청은 null */
@@ -71,6 +72,7 @@ function mapCertificateListItem(row: CertificateListRow): CertificateListItem {
     deliveryStatus: row.delivery_status,
     appliedAt: row.applied_at,
     paidAt: row.paid_at,
+    adminMemo: row.admin_memo,
     createdAt: row.created_at,
     pinnedAt: row.pinned_at,
     referralSource: row.member?.referral_source ?? null,

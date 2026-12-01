@@ -422,6 +422,7 @@ export type Database = {
         Row: {
           actual_payment_amount: number
           address: string | null
+          admin_memo: string | null
           address_detail: string | null
           applicant_name: string
           application_status: Database["public"]["Enums"]["certificate_application_status"]
@@ -457,6 +458,7 @@ export type Database = {
         Insert: {
           actual_payment_amount?: number
           address?: string | null
+          admin_memo?: string | null
           address_detail?: string | null
           applicant_name: string
           application_status?: Database["public"]["Enums"]["certificate_application_status"]
@@ -492,6 +494,7 @@ export type Database = {
         Update: {
           actual_payment_amount?: number
           address?: string | null
+          admin_memo?: string | null
           address_detail?: string | null
           applicant_name?: string
           application_status?: Database["public"]["Enums"]["certificate_application_status"]

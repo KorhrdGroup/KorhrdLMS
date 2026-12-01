@@ -57,18 +57,20 @@ export function CertificateListView({ result, query, certNames, paymentCounts, c
     item: CertificateListItem,
     input: Parameters<typeof updateCertificateApplicationAction>[1],
     doneMessage: string,
-  ) {
+  ): Promise<boolean> {
     setSuccessMessage(null);
     setErrorMessage(null);
     try {
       const result = await updateCertificateApplicationAction(item.id, input);
       if (!result.success) {
         setErrorMessage(result.message);
-        return;
+        return false;
       }
       handleActionSuccess(`${item.applicantName} — ${doneMessage}`);
+      return true;
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "처리에 실패했습니다.");
+      return false;
     }
   }
 
@@ -221,6 +223,9 @@ export function CertificateListView({ result, query, certNames, paymentCounts, c
       <CertificateListTable
         result={result}
         paymentFilter={query.paymentFilter}
+        onSaveMemo={(item, memo) =>
+          handleQuickUpdate(item, { adminMemo: memo }, memo ? "메모를 저장했습니다." : "메모를 지웠습니다.")
+        }
         onDetailClick={handleDetailClick}
         onDeleteClick={handleDeleteClick}
         onBumpClick={handleBump}
