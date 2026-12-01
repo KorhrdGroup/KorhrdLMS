@@ -15,10 +15,14 @@ import type { CertificateListItem } from "@/features/certificates/types/certific
 import { PaymentStatusBadge } from "@/features/enrollments/components/payment-status-badge";
 import { getPaymentMethodLabel } from "@/features/payments/lib/payment-method.utils";
 import { formatDate } from "@/lib/shared/format-date";
+// 결제 시각(UTC)을 한국 날짜로 — 서버(UTC)·브라우저(KST) 어디서 그려도 같은 날짜
+import { toKstDate } from "@/lib/shared/kst-date";
 import type { PaginatedResult } from "@/lib/shared/list-query";
 
 type CertificateListTableProps = {
   result: PaginatedResult<CertificateListItem>;
+  /** 지금 보는 칸 — 결제자 칸("")은 날짜 열이 「결제일」(입금완료 체크한 날)입니다 */
+  paymentFilter?: "" | "unpaid";
   onDetailClick?: (item: CertificateListItem) => void;
   onDeleteClick?: (item: CertificateListItem) => void;
   /** 상태 체크박스 토글 — 켜면 입금완료, 끄면 대기중 */
@@ -123,6 +127,7 @@ function CertificatePhotoCell({
 
 export function CertificateListTable({
   result,
+  paymentFilter = "",
   onDetailClick,
   onDeleteClick,
   onTogglePaid,
@@ -155,7 +160,7 @@ export function CertificateListTable({
             <th style={{ ...th, textAlign: "center", width: 88 }}>결제방법</th>
             <th style={{ ...th, textAlign: "center", width: 130 }}>결제상태</th>
             <th style={{ ...th, textAlign: "center", width: 110 }}>배송</th>
-            <th style={{ ...th, textAlign: "center", width: 112 }}>신청일</th>
+            <th style={{ ...th, textAlign: "center", width: 112 }}>{paymentFilter === "unpaid" ? "신청일" : "결제일"}</th>
             <th style={{ ...th, textAlign: "center", width: 88 }}>신청내역</th>
             <th style={{ ...th, textAlign: "center", width: 88 }}>삭제</th>
           </tr>
@@ -282,7 +287,7 @@ export function CertificateListTable({
                     <CertificateDeliveryStatusBadge status={item.deliveryStatus} />
                   )}
                 </td>
-                <td style={{ ...td, textAlign: "center", color: M.mute }}>{formatDate(item.appliedAt)}</td>
+                <td style={{ ...td, textAlign: "center", color: M.mute }}>{paymentFilter === "unpaid" ? formatDate(item.appliedAt) : formatDate(item.paidAt ? toKstDate(item.paidAt) : null)}</td>
                 <td style={{ ...td, textAlign: "center" }}>
                   <button
                     type="button"

@@ -43,6 +43,7 @@ type CertificateListRow = {
   payment_status: PaymentStatus;
   delivery_status: CertificateDeliveryStatus;
   applied_at: string;
+  paid_at: string | null;
   created_at: string;
   pinned_at: string | null;
   /** 회원 조인 — 옛 시스템 이관분처럼 회원이 연결되지 않은 신청은 null */
@@ -69,6 +70,7 @@ function mapCertificateListItem(row: CertificateListRow): CertificateListItem {
     paymentStatus: row.payment_status,
     deliveryStatus: row.delivery_status,
     appliedAt: row.applied_at,
+    paidAt: row.paid_at,
     createdAt: row.created_at,
     pinnedAt: row.pinned_at,
     referralSource: row.member?.referral_source ?? null,
@@ -120,12 +122,14 @@ export function applyCertificateListFilters<
       ? builder.in("payment_status", UNPAID_STATUSES)
       : builder.in("payment_status", PAID_STATUSES);
 
-  if (startDate) {
-    builder = builder.gte("applied_at", startDate);
-  }
-
-  if (endDate) {
-    builder = builder.lte("applied_at", endDate);
+  // 날짜 조회 — 미결제자는 신청일, 결제자는 결제(입금완료 체크)한 날 기준 (2026-12-01 요청).
+  // 옛날에 신청하고 오늘 입금된 사람이 「오늘」 조회·엑셀에 잡히도록. paid_at 은 시각이라 KST 하루로 끊습니다.
+  if (query.paymentFilter === "unpaid") {
+    if (startDate) builder = builder.gte("applied_at", startDate);
+    if (endDate) builder = builder.lte("applied_at", endDate);
+  } else {
+    if (startDate) builder = builder.gte("paid_at", `${startDate}T00:00:00+09:00`);
+    if (endDate) builder = builder.lte("paid_at", `${endDate}T23:59:59.999+09:00`);
   }
 
   if (query.search) {
