@@ -220,6 +220,7 @@ export function CertificateListView({ result, query, certNames, paymentCounts, c
 
       <CertificateListTable
         result={result}
+        paymentFilter={query.paymentFilter}
         onDetailClick={handleDetailClick}
         onDeleteClick={handleDeleteClick}
         onBumpClick={handleBump}

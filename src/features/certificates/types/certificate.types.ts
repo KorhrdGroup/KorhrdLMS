@@ -44,6 +44,8 @@ export type CertificateListItem = {
   paymentStatus: PaymentStatus;
   deliveryStatus: CertificateDeliveryStatus;
   appliedAt: string;
+  /** 결제(입금완료) 처리 시각 — 결제자 칸은 이 날짜로 보이고 걸러집니다 */
+  paidAt: string | null;
   createdAt: string;
   /** 관리자 상단 고정 시각. null 이면 고정 안 됨 */
   pinnedAt: string | null;
