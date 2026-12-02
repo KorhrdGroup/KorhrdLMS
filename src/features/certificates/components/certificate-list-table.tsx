@@ -251,7 +251,8 @@ export function CertificateListTable({
                   <CertificatePhotoCell item={item} onToggleNoPhoto={onToggleNoPhoto} />
                 </td>
                 <td style={{ ...td, textAlign: "right", color: M.ink, fontWeight: 600 }}>
-                  {formatCertificateAmount(item.issuanceCost)}
+                  {/* 실제 받은 금액 — 상세 창 「실결제금액」을 고치면 여기도 바뀝니다 (무료·할인 건이 100,000원으로 보이던 것) */}
+                  {formatCertificateAmount(item.actualPaymentAmount)}
                 </td>
                 {/* 결제방법 — 값이 없으면 무통장입금 안내 상태입니다. 단 결제방법 없이 0원 결제완료는 무료 발급(행사 등) */}
                 <td style={{ ...td, textAlign: "center" }}>
