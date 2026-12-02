@@ -17,6 +17,7 @@ export function createDefaultCertificateListQuery(): CertificateListQuery {
     search: "",
     deliveryStatus: "",
     paymentFilter: "",
+    source: "",
   };
 }
 
@@ -36,6 +37,8 @@ export function parseCertificateListQuery(
     search: parseStringParam(searchParams.search),
     deliveryStatus: parseDeliveryStatus(searchParams.deliveryStatus),
     paymentFilter: searchParams.paymentFilter === "unpaid" ? "unpaid" : "",
+    source:
+      searchParams.source === "credit" || searchParams.source === "postpaid" ? searchParams.source : "",
   };
 }
 
@@ -54,6 +57,7 @@ export function buildCertificateListQueryString(
     search: params.search ?? base?.search ?? "",
     deliveryStatus: params.deliveryStatus ?? base?.deliveryStatus ?? "",
     paymentFilter: params.paymentFilter ?? base?.paymentFilter ?? "",
+    source: params.source ?? base?.source ?? "",
   };
 
   const query = new URLSearchParams();
@@ -70,6 +74,7 @@ export function buildCertificateListQueryString(
   if (merged.search) query.set("search", merged.search);
   if (merged.deliveryStatus) query.set("deliveryStatus", merged.deliveryStatus);
   if (merged.paymentFilter) query.set("paymentFilter", merged.paymentFilter);
+  if (merged.source) query.set("source", merged.source);
 
   const qs = query.toString();
   return qs ? `?${qs}` : "";

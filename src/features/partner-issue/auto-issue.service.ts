@@ -424,6 +424,7 @@ export async function runAutoIssue(input: AutoIssueInput): Promise<AutoIssueResu
           delivery_status: "pending",
           memo: "학점연계 자동발급 (오피스)",
           applied_at: today,
+          change_actor: "office-auto-issue",
         })
         .select("id")
         .single();
@@ -433,7 +434,7 @@ export async function runAutoIssue(input: AutoIssueInput): Promise<AutoIssueResu
       // 이미 만들어 둔 미결제 신청이 있으면 결제완료로 올립니다
       const { error } = await supabase
         .from("certificate_applications")
-        .update({ payment_status: "paid", payment_method: "card", paid_at: new Date().toISOString() })
+        .update({ payment_status: "paid", payment_method: "card", paid_at: new Date().toISOString(), change_actor: "office-auto-issue" })
         .eq("id", existingApp.id);
       if (error) warnings.push(`결제완료 처리 실패: ${error.message}`);
     }

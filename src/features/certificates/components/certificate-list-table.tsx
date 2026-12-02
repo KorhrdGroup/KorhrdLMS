@@ -153,6 +153,7 @@ export function CertificateListTable({
           <tr style={{ borderTop: `1.5px solid ${M.ink}`, borderBottom: `1px solid ${M.line}` }}>
             <th style={{ ...th, textAlign: "center", width: 64 }}>끌어올리기</th>
             <th style={{ ...th, textAlign: "center", width: 56 }}>번호</th>
+            <th style={{ ...th, textAlign: "center", width: 72 }}>구분</th>
             <th style={th}>자격증명</th>
             <th style={th}>신청자</th>
             <th style={{ ...th, width: 128 }}>연락처</th>
@@ -208,6 +209,23 @@ export function CertificateListTable({
                   )}
                 </td>
                 <td style={{ ...td, textAlign: "center", color: M.mute }}>{rowNumber}</td>
+                <td style={{ ...td, textAlign: "center" }}>
+                  {/* 학점연계 = 오피스 자동발급, 나머지는 후납 (과정별 통계와 같은 기준) */}
+                  <span
+                    style={{
+                      display: "inline-block",
+                      padding: "3px 8px",
+                      borderRadius: 999,
+                      fontSize: 11,
+                      fontWeight: 600,
+                      whiteSpace: "nowrap",
+                      color: item.isCreditLink ? M.accent : M.mute,
+                      background: item.isCreditLink ? "#EAF2FE" : "#F2F4F6",
+                    }}
+                  >
+                    {item.isCreditLink ? "학점연계" : "후납"}
+                  </span>
+                </td>
                 <td style={{ ...td, color: M.ink, fontWeight: 600 }}>{item.certificateName}</td>
                 <td style={td}>{formatApplicantWithId(item.applicantName, item.memberLoginId)}</td>
                 <td style={{ ...td, color: M.mute }}>{formatOptionalText(item.phone)}</td>
@@ -235,9 +253,13 @@ export function CertificateListTable({
                 <td style={{ ...td, textAlign: "right", color: M.ink, fontWeight: 600 }}>
                   {formatCertificateAmount(item.issuanceCost)}
                 </td>
-                {/* 결제방법 — 값이 없으면 무통장입금 안내 상태입니다 */}
+                {/* 결제방법 — 값이 없으면 무통장입금 안내 상태입니다. 단 결제방법 없이 0원 결제완료는 무료 발급(행사 등) */}
                 <td style={{ ...td, textAlign: "center" }}>
-                  {item.paymentMethod ? getPaymentMethodLabel(item.paymentMethod) : "무통장"}
+                  {item.paymentMethod
+                    ? getPaymentMethodLabel(item.paymentMethod)
+                    : item.actualPaymentAmount === 0 && (item.paymentStatus === "paid" || item.paymentStatus === "prepaid")
+                      ? "무료"
+                      : "무통장"}
                 </td>
                 {/* 상태 — 라벨 + 체크박스. 체크하면 입금완료, 해제하면 대기중 */}
                 <td style={{ ...td, textAlign: "center" }}>

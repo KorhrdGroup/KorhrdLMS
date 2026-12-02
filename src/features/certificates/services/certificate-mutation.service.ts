@@ -3,9 +3,15 @@ import type {
   CertificateMutationResult,
   CertificateUpdateInput,
 } from "@/features/certificates/types/certificate-form.types";
+import { getCurrentAdminLoginId } from "@/lib/admin/current-admin";
 import { todayInKst } from "@/lib/shared/kst-date";
 import { createClient } from "@/lib/supabase/server";
 import type { CertificateDeliveryStatus, Database, PaymentStatus } from "@/types/database.types";
+
+/** 변경 이력에 남길 「누가」 — 로그인 정보를 못 읽으면 "admin" 으로라도 남깁니다 */
+async function adminActor() {
+  return (await getCurrentAdminLoginId()) ?? "admin";
+}
 
 function normalize(value: string) {
   return value.trim();
@@ -95,7 +101,10 @@ export async function updateCertificateApplication(
   }
 
   const supabase = await createClient();
-  const payload: Database["public"]["Tables"]["certificate_applications"]["Update"] = {};
+  const payload: Database["public"]["Tables"]["certificate_applications"]["Update"] = {
+    // 누가 바꿨는지 — DB 트리거가 변경 이력(certificate_application_logs)에 옮기고 비웁니다
+    change_actor: await adminActor(),
+  };
 
   if (input.actualPaymentAmount !== undefined) {
     payload.actual_payment_amount = input.actualPaymentAmount;
@@ -257,7 +266,7 @@ export async function deleteCertificateApplication(
 
   const { data, error } = await supabase
     .from("certificate_applications")
-    .update({ deleted_at: new Date().toISOString() })
+    .update({ deleted_at: new Date().toISOString(), change_actor: await adminActor() })
     .eq("id", applicationId)
     .is("deleted_at", null)
     .select("id")
@@ -289,7 +298,7 @@ export async function bumpCertificateApplication(
     /* created_at 도 지금으로 — 같은 날짜 안 순서는 created_at 이 가르는데,
        이관 건은 등록시각이 이관일로 남아 있어 오늘 신청들 아래에 깔립니다
        (2026-08-19 "맨 최상단이 아님" 문의) */
-    .update({ applied_at: todayInKst(), created_at: new Date().toISOString() })
+    .update({ applied_at: todayInKst(), created_at: new Date().toISOString(), change_actor: await adminActor() })
     .eq("id", applicationId)
     .is("deleted_at", null)
     .select("id")

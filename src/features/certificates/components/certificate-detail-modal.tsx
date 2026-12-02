@@ -23,9 +23,10 @@ import {
   formatFullAddress,
   formatOptionalText,
   formatPaymentInfo,
+  getCertificateDeliveryStatusLabel,
   getCertificateKindLabel,
 } from "@/features/certificates/lib/certificate.utils";
-import type { CertificateDetail } from "@/features/certificates/types/certificate.types";
+import type { CertificateChangeLog, CertificateDetail } from "@/features/certificates/types/certificate.types";
 import {
   EnrollmentFormField,
 } from "@/features/enrollments/components/enrollment-form-field";
@@ -271,6 +272,8 @@ export function CertificateDetailModal({
             <DetailField label="메모" value={formatOptionalText(detail.memo)} className="sm:col-span-2" />
           </dl>
 
+          <ChangeLogSection logs={detail.changeLogs} />
+
           <section className="flex items-center gap-3 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3">
             {/* 미리보기 — 클릭하면 팝업(라이트박스)으로 크게 봅니다 */}
             {detail.photoUrl ? (
@@ -440,5 +443,85 @@ export function CertificateDetailModal({
         </div>
       ) : null}
     </AdminModal>
+  );
+}
+
+/* ── 변경 이력 ─────────────────────────────────────────────
+   입금완료 체크·배송·금액·신청일·삭제를 누가 언제 바꿨는지 (DB 트리거 기록, 2026-12-02~).
+   그 전 변경은 기록이 없습니다. */
+
+const CHANGE_FIELD_LABELS: Record<string, string> = {
+  created: "신청 등록",
+  payment_status: "결제상태",
+  delivery_status: "배송상태",
+  actual_payment_amount: "실결제금액",
+  payment_method: "결제방법",
+  applied_at: "신청일",
+  deleted_at: "삭제",
+};
+
+function formatChangeValue(field: string, value: string | null) {
+  if (value === null || value === "") return "—";
+  if (field === "payment_status" || field === "created") {
+    return PAYMENT_STATUS_LABELS[value as PaymentStatus] ?? value;
+  }
+  if (field === "delivery_status") {
+    return getCertificateDeliveryStatusLabel(value as CertificateDeliveryStatus);
+  }
+  if (field === "payment_method") {
+    return getPaymentMethodLabel(value as Parameters<typeof getPaymentMethodLabel>[0]);
+  }
+  if (field === "actual_payment_amount") {
+    return `${Number(value).toLocaleString("ko-KR")}원`;
+  }
+  return value;
+}
+
+function describeChange(log: CertificateChangeLog) {
+  const label = CHANGE_FIELD_LABELS[log.field] ?? log.field;
+  if (log.field === "created") return `${label} (${formatChangeValue(log.field, log.toValue)})`;
+  if (log.field === "deleted_at") return log.toValue ? "신청 삭제" : "삭제 되돌림";
+  return `${label}: ${formatChangeValue(log.field, log.fromValue)} → ${formatChangeValue(log.field, log.toValue)}`;
+}
+
+function describeActor(actor: string | null) {
+  // 이력 기록은 12-02 오후부터. actor 가 없으면 배포 전 화면·직접 수정 등 누군지 모르는 변경입니다
+  if (!actor) return "기록 없음(시스템·배포 전)";
+  if (actor === "student") return "신청자(홈페이지)";
+  if (actor === "payapp") return "PayApp 자동결제";
+  if (actor === "office-auto-issue") return "오피스 자동발급";
+  return actor;
+}
+
+const LOG_TIME_FORMATTER = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function ChangeLogSection({ logs }: { logs: CertificateChangeLog[] }) {
+  return (
+    <section className="rounded-lg border border-[#E5E7EB] p-3">
+      <h3 className="mb-2 text-xs font-semibold text-[#374151]">변경 이력</h3>
+      {logs.length === 0 ? (
+        <p className="text-xs text-[#9CA3AF]">기록된 변경이 없습니다. (2026-12-02 이전 변경은 기록되지 않았습니다)</p>
+      ) : (
+        <ul className="max-h-48 space-y-1.5 overflow-y-auto">
+          {logs.map((log) => (
+            <li key={log.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs">
+              <span className="shrink-0 tabular-nums text-[#6B7280]">
+                {LOG_TIME_FORMATTER.format(new Date(log.createdAt))}
+              </span>
+              <span className="text-[#111827]">{describeChange(log)}</span>
+              <span className="text-[#6B7280]">· {describeActor(log.actor)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

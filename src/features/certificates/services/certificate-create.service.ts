@@ -1,8 +1,12 @@
 import { CERTIFICATE_ISSUANCE_COST, CERTIFICATE_PAYMENT_METHOD_OPTIONS } from "@/features/certificate-applications/constants";
+import { notifyOfficeApplicationAdded } from "@/features/certificates/services/office-notify";
 import { getCurrentAdminLoginId, isBabyAdmin } from "@/lib/admin/current-admin";
 import { todayInKst } from "@/lib/shared/kst-date";
 import { createClient } from "@/lib/supabase/server";
 import type { PaymentStatus } from "@/types/database.types";
+
+/** 발급신청 추가 창의 결제방법 「무료 (0원)」 값 — DB 에는 결제방법 없음(null) · 0원으로 저장 */
+export const FREE_PAYMENT_METHOD = "free";
 
 /**
  * 어드민 발급신청 "추가" — 관리자가 발급신청 건을 직접 넣습니다 (2026-10-13).
@@ -24,10 +28,13 @@ export type CreateCertificateApplicationInput = {
   paymentMethod: string;
   paymentStatus: Extract<PaymentStatus, "paid" | "unpaid">;
   memo: string;
+  /** 담당자(오피스 직원 이름) — 고르면 그 사람에게 오피스 알림 + 팝업 (2026-11-23). 비우면 알리지 않습니다 */
+  managerName: string;
 };
 
 export type CreateCertificateApplicationResult =
-  | { success: true; message: string }
+  /** notifyError — 저장은 됐는데 담당자 오피스 알림을 못 보냈을 때. 화면이 경고(빨간 줄)로 따로 띄웁니다 */
+  | { success: true; message: string; notifyError?: string }
   | { success: false; message: string };
 
 const emptyToNull = (value: string) => (value.trim() ? value.trim() : null);
@@ -49,8 +56,10 @@ export async function createCertificateApplicationByAdmin(
   const certificateName = input.certificateName.trim();
   const applicantName = input.applicantName.trim();
   const birthDate = input.birthDate.trim();
-  const amountText = input.amount.replace(/[^\d]/g, "");
-  const paymentMethod = input.paymentMethod.trim();
+  // 「무료 (0원)」 — 1+1 행사·컴플레인 무료 발급 등. 결제방법 없이 0원 결제완료로 넣습니다 (2026-12-02)
+  const isFree = input.paymentMethod.trim() === FREE_PAYMENT_METHOD;
+  const amountText = isFree ? "0" : input.amount.replace(/[^\d]/g, "");
+  const paymentMethod = isFree ? "" : input.paymentMethod.trim();
 
   if (!certificateName) return { success: false, message: "자격증을 입력해주세요." };
   if (!applicantName) return { success: false, message: "이름을 입력해주세요." };
@@ -58,6 +67,9 @@ export async function createCertificateApplicationByAdmin(
     return { success: false, message: "생년월일을 올바르게 입력해주세요." };
   }
   if (!amountText) return { success: false, message: "실결제금액을 입력해주세요." };
+  if (isFree && input.paymentStatus !== "paid") {
+    return { success: false, message: "무료 발급은 결제완료로만 넣을 수 있습니다." };
+  }
   if (input.paymentStatus !== "paid" && input.paymentStatus !== "unpaid") {
     return { success: false, message: "결제상태를 선택해주세요." };
   }
@@ -113,16 +125,45 @@ export async function createCertificateApplicationByAdmin(
     // 결제완료로 넣으면 결제자 칸 맨 위(1번)에 오도록 결제 시각을 지금으로 남깁니다
     paid_at: paid ? new Date().toISOString() : null,
     delivery_status: "pending",
-    memo: emptyToNull(input.memo) ?? "관리자 직접 추가",
+    memo: emptyToNull(input.memo) ?? (isFree ? "무료 발급 (관리자 직접 추가)" : "관리자 직접 추가"),
     applied_at: todayInKst(),
+    // 변경 이력 「신청 등록」에 누가 넣었는지 남깁니다
+    change_actor: await getCurrentAdminLoginId(),
   });
 
   if (error) {
     throw new Error(error.message);
   }
 
-  return {
-    success: true,
-    message: `${applicantName} — 발급신청을 추가했습니다 (${paid ? "결제자" : "미결제자"} 칸).`,
-  };
+  const saved = `${applicantName} — 발급신청을 추가했습니다 (${paid ? "결제자" : "미결제자"} 칸).`;
+  // 오피스에 알리기 — 이름 · 번호가 같은 오피스 민간자격증 학생 「신청 자격증」에 붙이기 + (골랐으면) 담당자 알림 (2026-11-23 사용자).
+  //   저장은 끝났으니 실패해도 추가는 성공으로 두고, 결과만 덧붙입니다
+  const managerName = (input.managerName ?? "").trim();
+  const office = await notifyOfficeApplicationAdded({
+    managerName,
+    applicantName,
+    phone: (input.phone ?? "").trim(),
+    certificateName,
+    paymentStatus: input.paymentStatus,
+  });
+  const certNote =
+    office.certSync === "added"
+      ? `오피스 민간자격증 학생 「신청 자격증」에 ${certificateName}을(를) 넣었습니다.`
+      : office.certSync === "exists"
+        ? `오피스 학생에 이미 ${certificateName}이(가) 있어 넣지 않았습니다.`
+        : office.certSync === "no_student"
+          ? "오피스에 이름 · 번호가 같은 민간자격증 학생이 없어 자격증은 넣지 않았습니다."
+          : office.certSync === "skipped"
+            ? "연락처가 없거나 휴대폰 번호 형식이 아니어서 오피스 자격증은 넣지 않았습니다."
+            : "";
+  const message = [saved, certNote, office.notified ? `${managerName}님께 오피스 알림을 보냈습니다.` : ""].filter(Boolean).join(" ");
+  const problems = [
+    managerName && !office.notified ? `${managerName}님께 오피스 알림은 보내지 못했습니다 — ${office.error ?? "알 수 없는 오류"}. 담당자에게 직접 알려 주세요.` : "",
+    office.certSync === "failed" || (office.certSync === null && office.error)
+      ? managerName && !office.notified && office.certSync === null
+        ? "오피스 학생 자격증도 넣지 못했습니다."
+        : `오피스 학생 자격증은 넣지 못했습니다 — ${office.error ?? "알 수 없는 오류"}.`
+      : "",
+  ].filter(Boolean);
+  return problems.length ? { success: true, message, notifyError: problems.join(" ") } : { success: true, message };
 }

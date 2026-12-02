@@ -291,6 +291,8 @@ export async function applyPayAppFeedback(feedback: PayAppFeedback): Promise<Fee
   if (mulNo) {
     update.payapp_mul_no = mulNo;
   }
+  // 변경 이력(certificate_application_logs)에 「PayApp 자동」으로 남깁니다
+  update.change_actor = "payapp";
 
   const { error: updateError } = await supabase
     .from("certificate_applications")

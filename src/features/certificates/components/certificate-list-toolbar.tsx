@@ -57,6 +57,8 @@ export function CertificateListToolbar({ query, certNames, onExportError }: Cert
     const startDate = String(formData.get("startDate") ?? "").trim();
     const endDate = String(formData.get("endDate") ?? "").trim();
     const search = String(formData.get("search") ?? "").trim();
+    const sourceValue = String(formData.get("source") ?? "");
+    const source = sourceValue === "credit" || sourceValue === "postpaid" ? sourceValue : "";
 
     navigate({
       page: 1,
@@ -65,6 +67,7 @@ export function CertificateListToolbar({ query, certNames, onExportError }: Cert
       startDate,
       endDate,
       search,
+      source,
     });
   }
 
@@ -111,6 +114,15 @@ export function CertificateListToolbar({ query, certNames, onExportError }: Cert
               {name}
             </option>
           ))}
+        </select>
+      </label>
+
+      <label>
+        <span style={labelText}>구분</span>
+        <select name="source" defaultValue={query.source} disabled={isPending} style={{ ...inputBox, cursor: "pointer" }}>
+          <option value="">전체</option>
+          <option value="credit">학점연계</option>
+          <option value="postpaid">후납</option>
         </select>
       </label>
 
