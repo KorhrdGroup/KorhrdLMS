@@ -522,8 +522,10 @@ export function CertificateAddModal({ open, onOpenChange, certNames, onCreated }
           <span style={labelText}>결제상태</span>
           <select
             value={form.paymentStatus}
+            // 무료는 결제완료로만 — 결제방법을 다른 것으로 바꾸면 다시 고를 수 있습니다
+            disabled={form.paymentMethod === "free"}
             onChange={(event) => set("paymentStatus", event.target.value as CreateCertificateApplicationInput["paymentStatus"])}
-            style={{ ...inputBox, cursor: "pointer" }}
+            style={{ ...inputBox, cursor: form.paymentMethod === "free" ? "default" : "pointer" }}
           >
             <option value="paid">결제완료 (결제자)</option>
             <option value="unpaid">미결제 (미결제자)</option>
@@ -531,22 +533,43 @@ export function CertificateAddModal({ open, onOpenChange, certNames, onCreated }
         </label>
         <label>
           <span style={labelText}>결제방법</span>
-          <select value={form.paymentMethod} onChange={(event) => set("paymentMethod", event.target.value)} style={{ ...inputBox, cursor: "pointer" }}>
+          <select
+            value={form.paymentMethod}
+            onChange={(event) => {
+              const value = event.target.value;
+              set("paymentMethod", value);
+              // 무료 — 0원 · 결제완료로 맞춥니다. 다른 방법으로 돌리면 금액을 기본 발급비로 되돌립니다
+              if (value === "free") {
+                set("amount", "0");
+                set("paymentStatus", "paid");
+              } else if (form.paymentMethod === "free") {
+                set("amount", String(CERTIFICATE_ISSUANCE_COST));
+              }
+            }}
+            style={{ ...inputBox, cursor: "pointer" }}
+          >
             <option value="">선택 안 함</option>
             {CERTIFICATE_PAYMENT_METHOD_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
+            <option value="free">무료 (0원 · 행사 등)</option>
           </select>
         </label>
         <label>
           <span style={labelText}>실결제금액</span>
-          <input inputMode="numeric" value={form.amount} onChange={(event) => set("amount", event.target.value)} style={inputBox} />
+          <input
+            inputMode="numeric"
+            value={form.amount}
+            disabled={form.paymentMethod === "free"}
+            onChange={(event) => set("amount", event.target.value)}
+            style={{ ...inputBox, ...(form.paymentMethod === "free" ? { background: "#F2F4F6", color: M.mute } : null) }}
+          />
         </label>
         <label>
           <span style={labelText}>메모</span>
-          <input value={form.memo} onChange={(event) => set("memo", event.target.value)} placeholder="비우면 '관리자 직접 추가'" style={inputBox} />
+          <input value={form.memo} onChange={(event) => set("memo", event.target.value)} placeholder={form.paymentMethod === "free" ? "예: 1+1 행사 · 컴플레인 무료 발급" : "비우면 '관리자 직접 추가'"} style={inputBox} />
         </label>
         <div style={{ gridColumn: "1 / -1", position: "relative" }}>
           <span style={labelText}>담당자 (오피스 알림)</span>

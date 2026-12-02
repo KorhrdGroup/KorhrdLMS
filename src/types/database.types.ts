@@ -418,6 +418,36 @@ export type Database = {
           },
         ]
       }
+      certificate_application_logs: {
+        Row: {
+          actor: string | null
+          application_id: string
+          created_at: string
+          field: string
+          from_value: string | null
+          id: string
+          to_value: string | null
+        }
+        Insert: {
+          actor?: string | null
+          application_id: string
+          created_at?: string
+          field: string
+          from_value?: string | null
+          id?: string
+          to_value?: string | null
+        }
+        Update: {
+          actor?: string | null
+          application_id?: string
+          created_at?: string
+          field?: string
+          from_value?: string | null
+          id?: string
+          to_value?: string | null
+        }
+        Relationships: []
+      }
       certificate_applications: {
         Row: {
           actual_payment_amount: number
@@ -427,6 +457,7 @@ export type Database = {
           applicant_name: string
           application_status: Database["public"]["Enums"]["certificate_application_status"]
           applied_at: string
+          change_actor: string | null
           pinned_at: string | null
           legacy_no: number | null
           education_start_date: string | null
@@ -440,6 +471,7 @@ export type Database = {
           delivery_status: Database["public"]["Enums"]["certificate_delivery_status"]
           id: string
           issuance_cost: number
+          is_credit_link: boolean
           issue_without_photo: boolean
           issued_at: string | null
           member_id: string
@@ -463,6 +495,7 @@ export type Database = {
           applicant_name: string
           application_status?: Database["public"]["Enums"]["certificate_application_status"]
           applied_at: string
+          change_actor?: string | null
           pinned_at?: string | null
           legacy_no?: number | null
           education_start_date?: string | null
@@ -476,6 +509,7 @@ export type Database = {
           delivery_status?: Database["public"]["Enums"]["certificate_delivery_status"]
           id?: string
           issuance_cost?: number
+          is_credit_link?: boolean
           issue_without_photo?: boolean
           issued_at?: string | null
           member_id: string
@@ -499,6 +533,7 @@ export type Database = {
           applicant_name?: string
           application_status?: Database["public"]["Enums"]["certificate_application_status"]
           applied_at?: string
+          change_actor?: string | null
           pinned_at?: string | null
           legacy_no?: number | null
           education_start_date?: string | null
@@ -512,6 +547,7 @@ export type Database = {
           delivery_status?: Database["public"]["Enums"]["certificate_delivery_status"]
           id?: string
           issuance_cost?: number
+          is_credit_link?: boolean
           issue_without_photo?: boolean
           issued_at?: string | null
           member_id?: string

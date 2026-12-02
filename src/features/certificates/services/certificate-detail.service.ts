@@ -40,9 +40,13 @@ type CertificateDetailRow = {
   updated_at: string;
 };
 
-function mapCertificateDetail(row: CertificateDetailRow): CertificateDetail {
+function mapCertificateDetail(
+  row: CertificateDetailRow,
+  changeLogs: CertificateDetail["changeLogs"],
+): CertificateDetail {
   return {
     id: row.id,
+    changeLogs,
     certificateKind: row.certificate_kind,
     certificateName: row.certificate_name,
     memberLoginId: row.member_login_id,
@@ -97,6 +101,39 @@ export async function getCertificateDetail(
 
   return {
     success: true,
-    application: mapCertificateDetail(data as CertificateDetailRow),
+    application: mapCertificateDetail(data as CertificateDetailRow, await getChangeLogs(applicationId)),
   };
+}
+
+/** 변경 이력 — 관리자 로그인ID 는 이름을 붙여 「자격증관리(cert@korhrd.kr)」처럼 보여 줍니다.
+ *  이력 조회가 실패해도 상세 화면은 떠야 하므로 빈 목록으로 넘깁니다. */
+async function getChangeLogs(applicationId: string): Promise<CertificateDetail["changeLogs"]> {
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("certificate_application_logs")
+      .select("id, field, from_value, to_value, actor, created_at")
+      .eq("application_id", applicationId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    const rows = data ?? [];
+
+    const loginIds = [...new Set(rows.map((r) => r.actor).filter((a): a is string => !!a && a.includes("@")))];
+    const names = new Map<string, string>();
+    if (loginIds.length > 0) {
+      const { data: admins } = await supabase.from("admin_users").select("login_id, name").in("login_id", loginIds);
+      for (const a of admins ?? []) if (a.login_id && a.name) names.set(a.login_id, a.name);
+    }
+
+    return rows.map((r) => ({
+      id: r.id,
+      field: r.field,
+      fromValue: r.from_value,
+      toValue: r.to_value,
+      actor: r.actor && names.has(r.actor) ? `${names.get(r.actor)}(${r.actor})` : r.actor,
+      createdAt: r.created_at,
+    }));
+  } catch {
+    return [];
+  }
 }

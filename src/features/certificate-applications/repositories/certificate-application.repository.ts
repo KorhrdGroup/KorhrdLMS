@@ -91,7 +91,8 @@ export async function insertCertificateApplication(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("certificate_applications")
-    .insert(insert)
+    // 변경 이력의 「신청 등록」에 학생 본인 신청으로 남깁니다(넘어온 값이 있으면 그대로)
+    .insert({ change_actor: "student", ...insert })
     .select("id")
     .single();
 

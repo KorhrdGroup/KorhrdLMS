@@ -5,6 +5,9 @@ import { todayInKst } from "@/lib/shared/kst-date";
 import { createClient } from "@/lib/supabase/server";
 import type { PaymentStatus } from "@/types/database.types";
 
+/** 발급신청 추가 창의 결제방법 「무료 (0원)」 값 — DB 에는 결제방법 없음(null) · 0원으로 저장 */
+export const FREE_PAYMENT_METHOD = "free";
+
 /**
  * 어드민 발급신청 "추가" — 관리자가 발급신청 건을 직접 넣습니다 (2026-10-13).
  * 전화·현장 접수처럼 학생이 화면에서 신청하지 않은 건용이라 회원이 아니어도 됩니다
@@ -53,8 +56,10 @@ export async function createCertificateApplicationByAdmin(
   const certificateName = input.certificateName.trim();
   const applicantName = input.applicantName.trim();
   const birthDate = input.birthDate.trim();
-  const amountText = input.amount.replace(/[^\d]/g, "");
-  const paymentMethod = input.paymentMethod.trim();
+  // 「무료 (0원)」 — 1+1 행사·컴플레인 무료 발급 등. 결제방법 없이 0원 결제완료로 넣습니다 (2026-12-02)
+  const isFree = input.paymentMethod.trim() === FREE_PAYMENT_METHOD;
+  const amountText = isFree ? "0" : input.amount.replace(/[^\d]/g, "");
+  const paymentMethod = isFree ? "" : input.paymentMethod.trim();
 
   if (!certificateName) return { success: false, message: "자격증을 입력해주세요." };
   if (!applicantName) return { success: false, message: "이름을 입력해주세요." };
@@ -62,6 +67,9 @@ export async function createCertificateApplicationByAdmin(
     return { success: false, message: "생년월일을 올바르게 입력해주세요." };
   }
   if (!amountText) return { success: false, message: "실결제금액을 입력해주세요." };
+  if (isFree && input.paymentStatus !== "paid") {
+    return { success: false, message: "무료 발급은 결제완료로만 넣을 수 있습니다." };
+  }
   if (input.paymentStatus !== "paid" && input.paymentStatus !== "unpaid") {
     return { success: false, message: "결제상태를 선택해주세요." };
   }
@@ -117,8 +125,10 @@ export async function createCertificateApplicationByAdmin(
     // 결제완료로 넣으면 결제자 칸 맨 위(1번)에 오도록 결제 시각을 지금으로 남깁니다
     paid_at: paid ? new Date().toISOString() : null,
     delivery_status: "pending",
-    memo: emptyToNull(input.memo) ?? "관리자 직접 추가",
+    memo: emptyToNull(input.memo) ?? (isFree ? "무료 발급 (관리자 직접 추가)" : "관리자 직접 추가"),
     applied_at: todayInKst(),
+    // 변경 이력 「신청 등록」에 누가 넣었는지 남깁니다
+    change_actor: await getCurrentAdminLoginId(),
   });
 
   if (error) {

@@ -22,6 +22,8 @@ export type CertificateListQuery = {
   /** 분류 — "unpaid" 면 결제대기 학생만 봅니다 (2026-08-19, 본사 2주 미확인 대응) */
   /** 분류 탭 — "" = 결제자(결제완료), "unpaid" = 미결제자 (2026-10-06 두 칸으로 분리) */
   paymentFilter: "" | "unpaid";
+  /** 구분 — "credit" 학점연계(오피스 자동발급) · "postpaid" 후납 · "" 전체 (2026-12-02) */
+  source: "" | "credit" | "postpaid";
 };
 
 export type CertificateListItem = {
@@ -46,6 +48,8 @@ export type CertificateListItem = {
   appliedAt: string;
   /** 결제(입금완료) 처리 시각 — 결제자 칸은 이 날짜로 보이고 걸러집니다 */
   paidAt: string | null;
+  /** 학점연계(오피스 자동발급) 신청이면 true, 후납이면 false */
+  isCreditLink: boolean;
   /** 관리자 메모(admin_memo) — 목록에서 바로 고칩니다 */
   adminMemo: string | null;
   createdAt: string;
@@ -57,8 +61,22 @@ export type CertificateListItem = {
   partnerCode: string | null;
 };
 
+/** 발급신청 변경 이력 한 줄 — DB 트리거가 기록(certificate_application_logs) */
+export type CertificateChangeLog = {
+  id: string;
+  /** payment_status · payment_method · delivery_status · actual_payment_amount · applied_at · deleted_at · created */
+  field: string;
+  fromValue: string | null;
+  toValue: string | null;
+  /** 누가 — 관리자면 「이름(로그인ID)」, payapp·office-auto-issue, null 이면 자동·시스템 */
+  actor: string | null;
+  createdAt: string;
+};
+
 export type CertificateDetail = {
   id: string;
+  /** 변경 이력 — 최신이 위 */
+  changeLogs: CertificateChangeLog[];
   certificateKind: CertificateKind;
   certificateName: string;
   memberLoginId: string;

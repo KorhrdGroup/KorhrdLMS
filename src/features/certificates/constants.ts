@@ -69,6 +69,7 @@ export const CERTIFICATE_LIST_SELECT = `
   applied_at,
   paid_at,
   admin_memo,
+  is_credit_link,
   created_at,
   pinned_at
 ` as const;

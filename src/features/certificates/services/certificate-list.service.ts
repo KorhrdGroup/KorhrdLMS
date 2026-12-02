@@ -45,6 +45,7 @@ type CertificateListRow = {
   applied_at: string;
   paid_at: string | null;
   admin_memo: string | null;
+  is_credit_link: boolean;
   created_at: string;
   pinned_at: string | null;
   /** 회원 조인 — 옛 시스템 이관분처럼 회원이 연결되지 않은 신청은 null */
@@ -73,6 +74,7 @@ function mapCertificateListItem(row: CertificateListRow): CertificateListItem {
     appliedAt: row.applied_at,
     paidAt: row.paid_at,
     adminMemo: row.admin_memo,
+    isCreditLink: row.is_credit_link,
     createdAt: row.created_at,
     pinnedAt: row.pinned_at,
     referralSource: row.member?.referral_source ?? null,
@@ -116,6 +118,13 @@ export function applyCertificateListFilters<
 
   if (query.deliveryStatus) {
     builder = builder.eq("delivery_status", query.deliveryStatus);
+  }
+
+  // 구분 — 학점연계(오피스 자동발급) / 후납. is_credit_link 는 DB 트리거가 메모·회원 가입 경로로 계산
+  if (query.source === "credit") {
+    builder = builder.eq("is_credit_link", "true");
+  } else if (query.source === "postpaid") {
+    builder = builder.eq("is_credit_link", "false");
   }
 
   // 결제자/미결제자 두 칸 — 결제 체크하면 미결제자에서 빠져 결제자로 넘어갑니다
