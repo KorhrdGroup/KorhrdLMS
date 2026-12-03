@@ -4,7 +4,7 @@ import type {
   CertificateUpdateInput,
 } from "@/features/certificates/types/certificate-form.types";
 import { getCurrentAdminLoginId } from "@/lib/admin/current-admin";
-import { todayInKst } from "@/lib/shared/kst-date";
+import { todayInKst, toKstDate } from "@/lib/shared/kst-date";
 import { createClient } from "@/lib/supabase/server";
 import type { CertificateDeliveryStatus, Database, PaymentStatus } from "@/types/database.types";
 
@@ -123,18 +123,21 @@ export async function updateCertificateApplication(
   if (input.paymentStatus !== undefined) {
     payload.payment_status = input.paymentStatus;
 
-    // 결제 시각 — 결제자 칸이 이 순서(최신이 위)로 쌓입니다. 상세 저장처럼 상태가 그대로면
-    // 건드리지 않고, 미결제→결제일 때만 지금 시각, 결제→미결제면 지웁니다.
+    // 결제 시각 — 결제자 칸·엑셀이 이 날짜로 잡힙니다 (2026-12-03).
+    // 「대기중」으로 풀 때: 오늘 결제된 건(방금 잘못 누른 체크)은 지우고, 어제 이전 결제는 남깁니다.
+    //   → 확인하느라 풀었다 다시 체크한 옛 결제 건이 오늘 결제자·오늘 엑셀에 다시 올라가
+    //     자격증이 또 만들어지지 않습니다. 잘못 누른 체크는 지워져, 나중에 진짜 입금되면 그날로 잡힙니다.
+    // 다시 결제로 체크할 때: 남아 있는 결제일이 있으면 그대로, 없으면 지금 시각.
     const { data: current } = await supabase
       .from("certificate_applications")
-      .select("payment_status")
+      .select("payment_status, paid_at")
       .eq("id", applicationId)
       .maybeSingle();
     const wasPaid = current?.payment_status === "paid" || current?.payment_status === "prepaid";
     const nowPaid = input.paymentStatus === "paid" || input.paymentStatus === "prepaid";
-    if (nowPaid && !wasPaid) {
+    if (nowPaid && !wasPaid && !current?.paid_at) {
       payload.paid_at = new Date().toISOString();
-    } else if (!nowPaid && wasPaid) {
+    } else if (!nowPaid && wasPaid && current?.paid_at && toKstDate(current.paid_at) === todayInKst()) {
       payload.paid_at = null;
     }
   }
@@ -161,7 +164,7 @@ export async function updateCertificateApplication(
     .eq("id", applicationId)
     .is("deleted_at", null)
     .select(
-      "id, member_id, course_id, certificate_name, actual_payment_amount, payment_status, payment_method, payapp_mul_no",
+      "id, member_id, course_id, certificate_name, actual_payment_amount, payment_status, payment_method, payapp_mul_no, paid_at",
     )
     .maybeSingle();
 
@@ -196,6 +199,7 @@ type PaymentSyncRow = {
   payment_status: PaymentStatus;
   payment_method: Database["public"]["Enums"]["payment_method"] | null;
   payapp_mul_no: string | null;
+  paid_at: string | null;
 };
 
 /**
@@ -232,7 +236,8 @@ async function syncCertificatePaymentRecord(
     .maybeSingle();
 
   const timestamps = {
-    approved_at: status === "paid" ? new Date().toISOString() : null,
+    // 승인 시각은 신청의 결제 시각과 같게 — 풀었다 다시 체크한 옛 건이 오늘 매출로 잡히지 않게
+    approved_at: status === "paid" ? (row.paid_at ?? new Date().toISOString()) : null,
     canceled_at: status === "canceled" || status === "refunded" ? new Date().toISOString() : null,
   };
 
@@ -250,7 +255,8 @@ async function syncCertificatePaymentRecord(
     amount: row.actual_payment_amount,
     payment_method: row.payment_method ?? "bank_transfer",
     status,
-    payment_date: new Date().toISOString().slice(0, 10),
+    // 대시보드 매출은 이 날짜로 합산 — 옛 결제 건을 풀었다 체크해도 오늘 매출로 잡히지 않게 원래 결제일로
+    payment_date: row.paid_at ? toKstDate(row.paid_at) : todayInKst(),
     product_name: `${row.certificate_name} 발급비`,
     pg_provider: row.payapp_mul_no ? "payapp" : null,
     pg_order_id: orderId,

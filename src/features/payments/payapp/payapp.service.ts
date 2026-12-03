@@ -270,7 +270,7 @@ export async function applyPayAppFeedback(feedback: PayAppFeedback): Promise<Fee
       update.payment_status = "partial";
     } else {
       update.payment_status = "paid";
-      update.paid_at = new Date().toISOString();
+      // 결제 시각(paid_at)은 아래에서 아직 결제 안 된 건에만 따로 찍습니다
     }
     const method = toPaymentMethod(feedback.pay_type);
     if (method) {
@@ -301,6 +301,24 @@ export async function applyPayAppFeedback(feedback: PayAppFeedback): Promise<Fee
 
   if (updateError) {
     throw new Error(updateError.message);
+  }
+
+  // 결제 시각 — 이미 결제완료인 건은 덮지 않습니다. 같은 통보가 다시 오거나 묶음 중 일부가
+  // 먼저 결제됐을 때 그 건이 오늘 결제자·오늘 엑셀에 다시 올라가 자격증이 또 만들어지지 않게 (2026-12-03)
+  if (update.payment_status === "paid") {
+    const notPaidIds = applications
+      .filter((row) => row.payment_status !== "paid" && row.payment_status !== "prepaid")
+      .map((row) => row.id);
+    if (notPaidIds.length > 0) {
+      const { error: paidAtError } = await supabase
+        .from("certificate_applications")
+        .update({ paid_at: new Date().toISOString() })
+        .in("id", notPaidIds);
+      if (paidAtError) {
+        // 결제 상태는 이미 반영됨 — 던지면 PayApp 재통보 때 이미 결제로 보여 시각이 끝내 안 찍히니 로그만
+        console.error("[payapp] 결제 시각 기록 실패:", paidAtError.message);
+      }
+    }
   }
 
   // 결제관리(/admin/payments, course_payments)에도 같은 건을 기록합니다.
