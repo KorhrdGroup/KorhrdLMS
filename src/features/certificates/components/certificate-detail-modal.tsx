@@ -259,7 +259,11 @@ export function CertificateDetailModal({
             {/* PayApp으로 결제된 건만 값이 있습니다. 무통장입금 등 수기 확인 건은 "—". */}
             <DetailField
               label="결제일시"
-              value={detail.paidAt ? formatDate(detail.paidAt) : "—"}
+              value={
+                detail.paidAt
+                  ? `${formatDate(detail.paidAt)}${detail.paymentStatus === "paid" || detail.paymentStatus === "prepaid" ? "" : " (이전 결제)"}`
+                  : "—"
+              }
             />
             <DetailField
               label="PayApp 결제번호"
