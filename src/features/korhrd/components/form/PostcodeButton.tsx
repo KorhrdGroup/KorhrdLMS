@@ -10,7 +10,7 @@ import { useState } from 'react';
  * 쓰지도 않는 스크립트로 첫 화면이 느려집니다.
  * 별도 키·가입이 필요 없는 무료 서비스입니다.
  */
-const SCRIPT_SRC = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+const SCRIPT_SRC = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
 
 type DaumPostcodeResult = {
   /** 5자리 우편번호 */
