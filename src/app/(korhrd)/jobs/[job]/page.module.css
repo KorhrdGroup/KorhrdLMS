@@ -48,3 +48,24 @@
   min-width: 0;
   white-space: nowrap;
 }
+
+/*
+ * 좁은 화면에서는 과정 박스가 본문 아래로 내려가 버튼이 한참 밑에 묻힙니다.
+ * 그래서 신청 버튼 두 개를 화면 아래에 붙여 두고,
+ * 바가 페이지 맨 아래(푸터)를 가리지 않게 그만큼 바닥 여백을 둡니다.
+ */
+@media (max-width: 980px) {
+  .actions {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    padding: var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    box-shadow: 0 -6px 18px rgba(20, 37, 74, 0.1);
+  }
+  :global(body):has(.actions) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+}
