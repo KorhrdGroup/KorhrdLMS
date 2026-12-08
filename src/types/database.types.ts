@@ -2015,21 +2015,33 @@ export type Database = {
       }
       page_views: {
         Row: {
+          browser: string | null
           created_at: string
+          device: string | null
           id: number
+          os: string | null
           path: string
+          referrer_host: string | null
           visitor_id: string
         }
         Insert: {
+          browser?: string | null
           created_at?: string
+          device?: string | null
           id?: never
+          os?: string | null
           path: string
+          referrer_host?: string | null
           visitor_id: string
         }
         Update: {
+          browser?: string | null
           created_at?: string
+          device?: string | null
           id?: never
+          os?: string | null
           path?: string
+          referrer_host?: string | null
           visitor_id?: string
         }
         Relationships: []
