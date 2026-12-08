@@ -20,6 +20,8 @@ export function PageViewTracker() {
 
   useEffect(() => {
     if (!pathname || pathname.startsWith("/admin") || lastSentPath.current === pathname) return;
+    // document.referrer 는 화면을 이동해도 그대로라, 사이트에 들어온 첫 화면에만 남깁니다
+    const isEntry = lastSentPath.current === null;
     lastSentPath.current = pathname;
 
     let visitorId = document.cookie
@@ -31,7 +33,10 @@ export function PageViewTracker() {
       document.cookie = `${VISITOR_COOKIE}=${visitorId}; path=/; max-age=${VISITOR_COOKIE_MAX_AGE}; samesite=lax`;
     }
 
-    recordPageViewAction({ path: pathname, visitorId }).catch(() => {
+    // 검색어·토큰이 담길 수 있는 경로와 쿼리는 서버로 보내지 않습니다
+    const referrerOrigin = isEntry ? (document.referrer.match(/^[a-z-]+:\/\/[^/?#]+/i)?.[0] ?? "") : "";
+
+    recordPageViewAction({ path: pathname, visitorId, referrerOrigin }).catch(() => {
       // 기록 실패는 무시
     });
   }, [pathname]);
