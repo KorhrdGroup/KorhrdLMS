@@ -12,6 +12,10 @@ import {
 import { CertificateDeliveryStatusBadge } from "@/features/certificates/components/certificate-delivery-status-badge";
 import { M } from "@/features/courses/lib/course-design";
 import type { CertificateListItem } from "@/features/certificates/types/certificate.types";
+import {
+  CERTIFICATE_EDITABLE_PAYMENT_METHODS,
+  type CertificateEditablePaymentMethod,
+} from "@/features/certificates/types/certificate-form.types";
 import { PaymentStatusBadge } from "@/features/enrollments/components/payment-status-badge";
 import { getPaymentMethodLabel } from "@/features/payments/lib/payment-method.utils";
 import { formatDate } from "@/lib/shared/format-date";
@@ -35,6 +39,8 @@ type CertificateListTableProps = {
   onBumpClick?: (item: CertificateListItem) => void;
   /** 메모 저장 — 칸을 눌러 고치고 Enter·바깥 클릭이면 저장, Esc 면 취소 */
   onSaveMemo?: (item: CertificateListItem, memo: string) => Promise<boolean>;
+  /** 결제방법 바꾸기 — 페이앱 카드결제 · 페이앱 계좌이체 · 무통장입금 */
+  onChangePaymentMethod?: (item: CertificateListItem, method: CertificateEditablePaymentMethod) => Promise<unknown> | void;
 };
 
 const th: CSSProperties = {
@@ -137,6 +143,7 @@ export function CertificateListTable({
   onToggleNoPhoto,
   onBumpClick,
   onSaveMemo,
+  onChangePaymentMethod,
 }: CertificateListTableProps) {
   if (result.data.length === 0) {
     return (
@@ -161,7 +168,7 @@ export function CertificateListTable({
             <th style={{ ...th, minWidth: 220 }}>배송정보</th>
             <th style={{ ...th, textAlign: "center", width: 56 }}>사진</th>
             <th style={{ ...th, textAlign: "right", width: 112 }}>발급비용</th>
-            <th style={{ ...th, textAlign: "center", width: 88 }}>결제방법</th>
+            <th style={{ ...th, textAlign: "center", width: 124 }}>결제방법</th>
             <th style={{ ...th, textAlign: "center", width: 130 }}>결제상태</th>
             <th style={{ ...th, textAlign: "center", width: 110 }}>배송</th>
             <th style={{ ...th, textAlign: "center", width: 112 }}>{paymentFilter === "unpaid" ? "신청일" : "결제일"}</th>
@@ -256,11 +263,17 @@ export function CertificateListTable({
                 </td>
                 {/* 결제방법 — 값이 없으면 무통장입금 안내 상태입니다. 단 결제방법 없이 0원 결제완료는 무료 발급(행사 등) */}
                 <td style={{ ...td, textAlign: "center" }}>
-                  {item.paymentMethod
-                    ? getPaymentMethodLabel(item.paymentMethod)
-                    : item.actualPaymentAmount === 0 && (item.paymentStatus === "paid" || item.paymentStatus === "prepaid")
-                      ? "무료"
-                      : "무통장"}
+                  {!item.paymentMethod &&
+                  item.actualPaymentAmount === 0 &&
+                  (item.paymentStatus === "paid" || item.paymentStatus === "prepaid") ? (
+                    "무료"
+                  ) : onChangePaymentMethod ? (
+                    <PaymentMethodSelect item={item} onChange={onChangePaymentMethod} />
+                  ) : item.paymentMethod ? (
+                    getPaymentMethodLabel(item.paymentMethod)
+                  ) : (
+                    "무통장"
+                  )}
                 </td>
                 {/* 상태 — 라벨 + 체크박스. 체크하면 입금완료, 해제하면 대기중 */}
                 <td style={{ ...td, textAlign: "center" }}>
@@ -460,5 +473,60 @@ function MemoCell({
     >
       {shown || "메모"}
     </button>
+  );
+}
+
+/**
+ * 결제방법 칸 — 고르면 바로 저장합니다 (2026-12-11 요청).
+ * 값이 없는 옛 건은 무통장입금으로 보여 줍니다(목록이 원래 「무통장」으로 보이던 것과 같음).
+ * 가상계좌·휴대폰처럼 세 가지 밖의 값은 그대로 보이게 한 줄 더 둡니다(고르면 세 가지 중 하나로 바뀜).
+ */
+function PaymentMethodSelect({
+  item,
+  onChange,
+}: {
+  item: CertificateListItem;
+  onChange: (item: CertificateListItem, method: CertificateEditablePaymentMethod) => Promise<unknown> | void;
+}) {
+  // 저장하는 동안 막아 둡니다 — 연달아 바꾸면 늦게 끝난 요청 값이 남아 마지막 고른 값과 달라질 수 있어서
+  const [saving, setSaving] = useState(false);
+  const current = item.paymentMethod ?? "cash";
+  const isEditable = CERTIFICATE_EDITABLE_PAYMENT_METHODS.some((option) => option.value === current);
+
+  return (
+    <select
+      aria-label={`${item.applicantName} 결제방법`}
+      value={current}
+      disabled={saving}
+      onChange={(event) => {
+        const next = event.target.value as CertificateEditablePaymentMethod;
+        // 원래 값(null 포함)과 비교 — 비어 있던 옛 건에서 「무통장입금」을 골라도 cash 로 확정 저장되게
+        if (next === item.paymentMethod) return;
+        setSaving(true);
+        void Promise.resolve(onChange(item, next)).finally(() => setSaving(false));
+      }}
+      style={{
+        fontSize: 12,
+        padding: "4px 6px",
+        border: `1px solid ${M.line}`,
+        borderRadius: 6,
+        background: "#fff",
+        color: M.ink,
+        maxWidth: 118,
+        cursor: saving ? "wait" : "pointer",
+        opacity: saving ? 0.6 : 1,
+      }}
+    >
+      {!isEditable && item.paymentMethod ? (
+        <option value={item.paymentMethod} disabled>
+          {getPaymentMethodLabel(item.paymentMethod)}
+        </option>
+      ) : null}
+      {CERTIFICATE_EDITABLE_PAYMENT_METHODS.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
   );
 }
