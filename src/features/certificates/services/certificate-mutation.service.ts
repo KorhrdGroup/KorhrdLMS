@@ -3,6 +3,7 @@ import type {
   CertificateMutationResult,
   CertificateUpdateInput,
 } from "@/features/certificates/types/certificate-form.types";
+import { CERTIFICATE_EDITABLE_PAYMENT_METHODS } from "@/features/certificates/types/certificate-form.types";
 import { getCurrentAdminLoginId } from "@/lib/admin/current-admin";
 import { todayInKst, toKstDate } from "@/lib/shared/kst-date";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +32,8 @@ export function validateCertificateUpdateInput(
     input.paymentStatus === undefined &&
     input.photoUrl === undefined &&
     input.issueWithoutPhoto === undefined &&
-    input.adminMemo === undefined
+    input.adminMemo === undefined &&
+    input.paymentMethod === undefined
   ) {
     return { success: false, message: "변경할 항목이 없습니다." };
   }
@@ -67,6 +69,13 @@ export function validateCertificateUpdateInput(
 
   if (input.adminMemo !== undefined && input.adminMemo.length > 1000) {
     return { success: false, message: "메모는 1,000자까지 쓸 수 있습니다.", field: "adminMemo" };
+  }
+
+  if (
+    input.paymentMethod !== undefined &&
+    !CERTIFICATE_EDITABLE_PAYMENT_METHODS.some((option) => option.value === input.paymentMethod)
+  ) {
+    return { success: false, message: "결제방법이 올바르지 않습니다.", field: "paymentMethod" };
   }
 
   if (input.paymentStatus !== undefined) {
@@ -158,6 +167,10 @@ export async function updateCertificateApplication(
     payload.admin_memo = emptyToNull(input.adminMemo);
   }
 
+  if (input.paymentMethod !== undefined) {
+    payload.payment_method = input.paymentMethod;
+  }
+
   const { data, error } = await supabase
     .from("certificate_applications")
     .update(payload)
@@ -184,6 +197,18 @@ export async function updateCertificateApplication(
     } catch (syncError) {
       // 신청 내역 수정 자체는 이미 끝났으므로 기록 실패는 로그만 남깁니다.
       console.error("[certificates] 결제관리 기록 실패:", syncError);
+    }
+  }
+
+  // 결제방법을 고쳤으면 결제관리(course_payments)의 같은 건도 맞춥니다 — 실패해도 신청 수정은 끝났으니 로그만
+  if (input.paymentMethod !== undefined) {
+    const { error: methodSyncError } = await supabase
+      .from("course_payments")
+      .update({ payment_method: input.paymentMethod })
+      .eq("pg_order_id", data.payapp_mul_no ?? `cert-${data.id}`)
+      .is("deleted_at", null);
+    if (methodSyncError) {
+      console.error("[certificates] 결제관리 결제방법 반영 실패:", methodSyncError.message);
     }
   }
 

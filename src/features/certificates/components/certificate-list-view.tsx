@@ -15,6 +15,7 @@ import { CertificateDetailModal } from "@/features/certificates/components/certi
 import { CertificateListTable } from "@/features/certificates/components/certificate-list-table";
 import { CertificateListToolbar } from "@/features/certificates/components/certificate-list-toolbar";
 import { CERTIFICATE_DELIVERY_STATUS_LABELS } from "@/features/certificates/constants";
+import { CERTIFICATE_EDITABLE_PAYMENT_METHODS } from "@/features/certificates/types/certificate-form.types";
 import {
   buildCertificateListQueryString,
   buildCertificatePageHref,
@@ -229,6 +230,13 @@ export function CertificateListView({ result, query, certNames, paymentCounts, c
         onDetailClick={handleDetailClick}
         onDeleteClick={handleDeleteClick}
         onBumpClick={handleBump}
+        onChangePaymentMethod={(item, method) =>
+          handleQuickUpdate(
+            item,
+            { paymentMethod: method },
+            `결제방법을 「${CERTIFICATE_EDITABLE_PAYMENT_METHODS.find((option) => option.value === method)?.label ?? method}」(으)로 바꿨습니다.`,
+          )
+        }
         onTogglePaid={(item, paid) =>
           handleQuickUpdate(
             item,
