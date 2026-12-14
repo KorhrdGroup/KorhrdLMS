@@ -116,6 +116,46 @@ export function LecturePlayer({
   }, [detail.session.order]);
 
   const { session, sessions, courseCode, courseTitle, prevOrder, nextOrder } = detail;
+
+  /* 영상 주소는 차시마다 처음 받은 것을 계속 씁니다 (2026-12-14).
+     주소에 만료시각 서명(ex·sig)이 붙어 페이지를 새로 받을 때마다(router.refresh) 값이 바뀌는데,
+     src 가 바뀌면 브라우저가 영상을 처음부터 다시 불러 autoPlay 로 재생합니다.
+     그래서 차시를 끝까지 보면(완료 처리 후 새로고침) 같은 강의가 처음부터 또 재생됐습니다.
+     서명은 6시간 유효라 한 차시를 보는 동안 만료되지 않습니다.
+     탭을 오래 열어 둬 서명이 만료되면 영상이 오류를 내는데, 그때만 새 주소를 받아 보던 자리부터 잇습니다
+     (failedUrl = 오류 난 주소 — 새로 받은 주소가 그것과 다를 때만 갈아끼웁니다). */
+  const [stableVideo, setStableVideo] = useState<{ id: string; url: string | null; failedUrl: string | null }>(
+    { id: session.id, url: session.videoUrl ?? null, failedUrl: null },
+  );
+  if (
+    stableVideo.id !== session.id ||
+    (!stableVideo.url && session.videoUrl && session.videoUrl !== stableVideo.failedUrl)
+  ) {
+    setStableVideo({ id: session.id, url: session.videoUrl ?? null, failedUrl: null });
+  }
+  const videoSrc = stableVideo.url;
+  /** 만료로 주소를 다시 받은 뒤 이어 볼 위치 · 차시당 한 번만 다시 받기(영상 자체가 깨진 경우 무한 반복 방지) */
+  const renewResumeRef = useRef<number | null>(null);
+  const renewedRef = useRef<string | null>(null);
+
+  const handleVideoError = () => {
+    const url = stableVideo.url;
+    if (!url || renewedRef.current === session.id) return;
+    // 서명 만료(ex 가 지난 주소)일 때만 다시 받습니다. 서명 없는 주소·만료 전 오류(네트워크·파일 문제)는
+    // 다시 받아도 같은 주소라 「불러오는 중」에 갇히므로, 원래처럼 플레이어를 그대로 둡니다
+    let expiresAt = 0;
+    try {
+      expiresAt = Number(new URL(url).searchParams.get('ex') ?? 0);
+    } catch {
+      return;
+    }
+    if (!expiresAt || expiresAt * 1000 > Date.now()) return;
+    renewedRef.current = session.id;
+    renewResumeRef.current = videoRef.current?.currentTime ?? null;
+    setStableVideo((prev) => ({ ...prev, url: null, failedUrl: prev.url }));
+    router.refresh();
+  };
+
   const completedCount = sessions.filter((s) => s.status === 'completed').length;
   const coursePercent = sessions.length ? Math.round((completedCount / sessions.length) * 100) : 0;
 
@@ -149,8 +189,8 @@ export function LecturePlayer({
   /* 이미 완료로 처리된 차시의 id. 저장은 완료된 차시에도 매번 "completed" 를
      돌려주므로, 이 값이 없으면 10초마다 router.refresh() 가 돌아 재생이 되감깁니다
      (완료로 바뀌는 그 순간에만 목차·진도율을 새로 받으면 됩니다).
-     차시를 옮기면 그 차시의 상태로 다시 맞춥니다 — 이 화면은 차시가 바뀌어도
-     새로 마운트되지 않아서, 남겨 두면 다음 차시의 완료 표시가 안 붙습니다. */
+     차시를 옮기면 그 차시의 상태로 다시 맞춥니다. (지금 Next 는 차시 주소가 바뀌면 이 화면을
+     새로 만들어 저절로 초기화되지만, 같은 화면을 다시 쓰게 바뀌어도 맞도록 남겨 둡니다.) */
   const completedRef = useRef<string | null>(null);
   useEffect(() => {
     completedRef.current = session.status === 'completed' ? session.id : null;
@@ -189,6 +229,11 @@ export function LecturePlayer({
     const el = videoRef.current;
     if (el) await save(el.duration, el.duration);
     const result = await completeLectureSessionAction(courseCode, session.order);
+    // 끝까지 봤으면 다음 차시로 넘어갑니다 — 마지막 차시면 그 자리에서 완료 표시만 새로 받습니다
+    if (result.success && nextOrder !== null) {
+      router.push(`/lecture/${courseCode}/${nextOrder}`);
+      return;
+    }
     setToast(result.success ? '이 차시를 학습완료 처리했습니다.' : result.message);
     router.refresh();
   };
@@ -199,7 +244,7 @@ export function LecturePlayer({
     return () => {
       if (el && el.duration > 0) void save(el.currentTime, el.duration);
     };
-  }, [save]);
+  }, [save, videoSrc]); // 주소를 갈아끼우면 새 영상 요소를 다시 붙듭니다 (옛 요소의 오류 지점이 마지막 위치로 덮이지 않게)
 
   /* 이어보기 — 저장된 위치로 되돌립니다.
      차시당 딱 한 번만입니다. resumePositionSeconds 는 저장할 때마다 갱신되는 값이라,
@@ -237,10 +282,10 @@ export function LecturePlayer({
         <div className="classroom__grid">
           <div>
             <div className="player__frame" id="player">
-              {session.videoUrl ? (
+              {videoSrc ? (
                 <video
                   ref={videoRef}
-                  src={session.videoUrl}
+                  src={videoSrc}
                   controls
                   autoPlay
                   playsInline
@@ -252,11 +297,24 @@ export function LecturePlayer({
                     if (el) void save(el.currentTime, el.duration);
                   }}
                   onEnded={handleEnded}
+                  onError={handleVideoError}
+                  onLoadedMetadata={() => {
+                    // 만료로 주소를 다시 받았으면 보던 자리부터 잇습니다
+                    const el = videoRef.current;
+                    const at = renewResumeRef.current;
+                    if (el && at !== null && at > 0) {
+                      el.currentTime = at;
+                      lastSavedRef.current = at;
+                    }
+                    renewResumeRef.current = null;
+                  }}
                   style={{ width: '100%', height: '100%', background: '#000' }}
                 />
               ) : (
                 <span className="player__note">
-                  이 차시는 아직 영상이 등록되지 않았습니다.
+                  {stableVideo.failedUrl
+                    ? '영상을 다시 불러오는 중입니다…'
+                    : '이 차시는 아직 영상이 등록되지 않았습니다.'}
                 </span>
               )}
             </div>
