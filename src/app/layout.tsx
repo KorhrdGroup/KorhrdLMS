@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Noto_Sans_KR } from "next/font/google";
 import { Suspense } from "react";
 
+import { GoogleTagManager } from "@/components/google-tag-manager";
 import { NaverAnalytics } from "@/components/naver-analytics";
 import { PageViewTracker } from "@/components/page-view-tracker";
 import { ReferralTracker } from "@/components/referral-tracker";
@@ -56,6 +57,8 @@ export default function RootLayout({
         <NaverAnalytics />
         {/* 페이지 방문을 우리 DB(page_views)에 남깁니다 — 취업 길찾기 방문 · 전환율 집계용 */}
         <PageViewTracker />
+        {/* 구글 태그 관리자(GTM) — 모든 페이지(관리자 제외) 공통 */}
+        <GoogleTagManager />
       </body>
     </html>
   );

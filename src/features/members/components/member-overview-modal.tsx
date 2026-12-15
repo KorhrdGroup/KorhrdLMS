@@ -170,7 +170,8 @@ export function MemberOverviewModal({ open, onOpenChange, memberId, readOnly = f
         setError(result.message);
         return;
       }
-      window.open("/", "_blank", "noopener");
+      // noreferrer — 관리자 주소(회원 검색어 포함)가 학생 화면의 추적 스크립트(GTM 등)로 넘어가지 않게
+      window.open("/", "_blank", "noopener,noreferrer");
     } catch (e) {
       setError(e instanceof Error ? e.message : "대리 로그인에 실패했습니다.");
     } finally {
