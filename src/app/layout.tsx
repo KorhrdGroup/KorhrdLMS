@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Noto_Sans_KR } from "next/font/google";
 import { Suspense } from "react";
 
+import { GoogleTagManager } from "@/components/google-tag-manager";
 import { NaverAnalytics } from "@/components/naver-analytics";
 import { ReferralTracker } from "@/components/referral-tracker";
 
@@ -53,6 +54,8 @@ export default function RootLayout({
         {children}
         {/* 네이버 프리미엄 로그분석 — 모든 페이지(관리자 제외) 공통 스크립트 */}
         <NaverAnalytics />
+        {/* 구글 태그 관리자(GTM) — 모든 페이지(관리자 제외) 공통 */}
+        <GoogleTagManager />
       </body>
     </html>
   );
